@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BlackOut – Black Frame Detector</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Segoe UI',-apple-system,Arial,sans-serif;background:#1a1a1a;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 1rem 3rem}
+    h1{font-size:2.5rem;margin:2rem 0 .25rem;letter-spacing:2px}
+    .sub{color:#888;margin-bottom:1.5rem;font-size:.95rem}
+
+    /* Upload */
+    .upload{width:min(100%,600px);border:2px dashed #555;border-radius:12px;padding:2.5rem 2rem;text-align:center;cursor:pointer;background:#222;transition:.3s}
+    .upload.over{border-color:#ccaa00;background:#2a2500}
+    .upload p{color:#888;margin-bottom:1rem}
+    .btn-y{background:#ccaa00;color:#000;font-weight:700;padding:.7rem 2rem;border-radius:8px;border:none;font-size:1rem;cursor:pointer;transition:background .2s}
+    .btn-y:hover:not(:disabled){background:#e6c200}
+    .btn-y:disabled{opacity:.38;cursor:not-allowed}
+    .file-info{color:#0f0;margin:.75rem 0;font-size:.9rem;min-height:1.2em}
+    .note{color:#555;font-size:.78rem;max-width:480px;text-align:center;margin-bottom:.5rem}
+    .warn{color:#cc8800;font-size:.8rem;margin-top:.25rem}
+
+    /* Advanced */
+    .adv-toggle{background:none;border:1px solid #444;color:#aaa;padding:.4rem 1rem;border-radius:6px;cursor:pointer;font-size:.85rem;margin:.5rem 0;transition:.2s}
+    .adv-toggle:hover{border-color:#888;color:#ddd}
+    .adv-panel{display:none;width:min(100%,600px);background:#222;border:1px solid #333;border-radius:8px;padding:1rem 1.2rem;margin:.5rem 0}
+    .adv-panel.open{display:block}
+    .adv-row{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;flex-wrap:wrap}
+    .adv-row label{color:#aaa;font-size:.85rem;min-width:130px}
+    .adv-row select,.adv-row input[type=number]{background:#333;border:1px solid #555;color:#fff;border-radius:4px;padding:.3rem .5rem;font-size:.85rem}
+    .adv-row select{width:auto}
+    .adv-row input[type=number]{width:72px}
+    .adv-row input[type=checkbox]{accent-color:#ccaa00}
+    .adv-hint{color:#666;font-size:.75rem;margin-left:140px}
+
+    /* Analyze */
+    .analyze{margin:1rem 0;padding:.9rem 2.5rem;font-size:1.1rem;border-radius:8px}
+
+    /* Status */
+    .status{text-align:center;margin:.3rem 0;width:min(100%,600px)}
+    .timer{color:#ccaa00;font-weight:700;font-size:1.05rem;min-height:1.3em}
+    .prog-text{color:#ffaa00;font-size:.88rem;min-height:1.2em;margin-top:.15rem}
+    .bar-wrap{width:100%;height:6px;background:#333;border-radius:3px;overflow:hidden;margin:.4rem 0;display:none}
+    .bar{height:100%;background:#ccaa00;width:0%;transition:width .12s}
+
+    /* Results */
+    .results{width:min(100%,700px);margin-top:1rem;display:none}
+    .results h3{font-size:1rem;margin-bottom:.4rem}
+    .results-box{background:#111;border:1px solid #333;border-radius:8px;padding:.8rem 1rem;max-height:240px;overflow-y:auto;font-family:'Courier New',monospace;font-size:.85rem;color:#ccc;white-space:pre;line-height:1.6}
+
+    /* Buttons */
+    .btns{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin:1rem 0;display:none}
+    .exp{background:#ccaa00;color:#000;font-weight:600;padding:.6rem 1.3rem;border-radius:6px;border:none;cursor:pointer;font-size:.9rem;transition:.2s}
+    .exp:hover{background:#e6c200}
+    .rst{background:#aa6600;color:#fff;font-weight:600;padding:.6rem 1.3rem;border-radius:6px;border:none;cursor:pointer;font-size:.9rem}
+    .rst:hover{background:#cc7700}
+
+    #fi{display:none}
+    .hidden-video{position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
+    canvas{display:none}
+  </style>
+</head>
+<body>
+
+<h1>BlackOut</h1>
+<p class="sub">Black Frame Detector</p>
+
+<div class="upload" id="drop">
+  <p>Drag &amp; drop a video file here, or</p>
+  <button class="btn-y" id="browse">Browse Video Files</button>
+</div>
+<input type="file" id="fi" accept="video/*,.mxf,.mov,.mp4,.avi,.mkv,.webm">
+<div class="file-info" id="finfo"></div>
+<p class="note">All processing happens in your browser. No files are uploaded to any server.</p>
+
+<!-- Advanced Settings -->
+<button class="adv-toggle" id="adv-tog">Advanced Settings ▾</button>
+<div class="adv-panel" id="adv">
+  <div class="adv-row">
+    <label for="fps">Frame rate (timecode):</label>
+    <select id="fps">
+      <option value="23.976">23.976</option>
+      <option value="24" selected>24</option>
+      <option value="25">25</option>
+      <option value="29.97">29.97</option>
+      <option value="30">30</option>
+      <option value="50">50</option>
+      <option value="59.94">59.94</option>
+      <option value="60">60</option>
+    </select>
+  </div>
+  <div class="adv-row">
+    <label for="thresh">Brightness threshold:</label>
+    <input type="number" id="thresh" value="3" min="0" max="50" step="1">
+  </div>
+  <p class="adv-hint">0 = pure black only, higher = darker grays included</p>
+  <div class="adv-row">
+    <label for="mindur">Min duration (sec):</label>
+    <input type="number" id="mindur" value="0.05" min="0" max="10" step="0.01">
+  </div>
+  <div class="adv-row">
+    <label for="speed">Scan speed:</label>
+    <select id="speed">
+      <option value="1" selected>1× (every frame – most accurate)</option>
+      <option value="2">2× (may drop frames under load)</option>
+      <option value="4">4× (fast, will drop frames)</option>
+      <option value="8">8× (fastest, least accurate)</option>
+    </select>
+  </div>
+</div>
+
+<button class="btn-y analyze" id="go" disabled>Analyze Video</button>
+<p class="warn" id="tabwarn" style="display:none">Keep this tab in the foreground during analysis for accurate results.</p>
+
+<div class="status">
+  <div class="timer" id="timer"></div>
+  <div class="prog-text" id="ptxt"></div>
+  <div class="bar-wrap" id="bwrap"><div class="bar" id="bar"></div></div>
+</div>
+
+<div class="results" id="res">
+  <h3>Black Frame Ranges:</h3>
+  <div class="results-box" id="rbox"></div>
+</div>
+
+<div class="btns" id="btns">
+  <button class="exp" id="ecsv">Export CSV</button>
+  <button class="exp" id="esrt">Export SRT</button>
+  <button class="exp" id="exml">Export XML</button>
+  <button class="exp" id="ejson">Export JSON</button>
+  <button class="rst" id="erst">Reset</button>
+</div>
+
+<video id="vid" muted playsinline class="hidden-video"></video>
+<canvas id="cv"></canvas>
+
+<script>
+/* ═══════════════════════════════════════
+   State
+   ═══════════════════════════════════════ */
+let file = null, frames = [], busy = false;
+let tStart = 0, tInt = null;
+
+/* ═══════════════════════════════════════
+   DOM
+   ═══════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const drop = $('drop'), fi = $('fi'), finfo = $('finfo');
+const goBtn = $('go'), timer = $('timer'), ptxt = $('ptxt');
+const bwrap = $('bwrap'), bar = $('bar');
+const res = $('res'), rbox = $('rbox'), btns = $('btns');
+const vid = $('vid'), cv = $('cv');
+const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+/* ═══════════════════════════════════════
+   Advanced panel toggle
+   ═══════════════════════════════════════ */
+$('adv-tog').addEventListener('click', () => {
+  const p = $('adv');
+  p.classList.toggle('open');
+  $('adv-tog').textContent = p.classList.contains('open')
+    ? 'Advanced Settings ▴' : 'Advanced Settings ▾';
+});
+
+/* ═══════════════════════════════════════
+   File selection
+   ═══════════════════════════════════════ */
+$('browse').addEventListener('click', e => { e.stopPropagation(); fi.click(); });
+drop.addEventListener('click', () => fi.click());
+fi.addEventListener('change', e => { if (e.target.files[0]) pick(e.target.files[0]); });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+
+function pick(f) {
+  file = f;
+  finfo.textContent = `${f.name}  (${(f.size / 1048576).toFixed(1)} MB)`;
+  goBtn.disabled = false;
+}
+
+/* ═══════════════════════════════════════
+   Settings helpers
+   ═══════════════════════════════════════ */
+function opts() {
+  return {
+    fps:    parseFloat($('fps').value),
+    thresh: parseInt($('thresh').value, 10),
+    minDur: parseFloat($('mindur').value),
+    speed:  parseFloat($('speed').value),
+  };
+}
+
+/* ═══════════════════════════════════════
+   Timer
+   ═══════════════════════════════════════ */
+const pad = n => String(n).padStart(2, '0');
+function startTimer() {
+  tStart = Date.now();
+  timer.textContent = 'Time Elapsed: 00:00';
+  tInt = setInterval(() => {
+    const s = Math.floor((Date.now() - tStart) / 1000);
+    timer.textContent = `Time Elapsed: ${pad(s / 60 | 0)}:${pad(s % 60)}`;
+  }, 1000);
+}
+function stopTimer(label = 'Analysis Time') {
+  clearInterval(tInt);
+  const s = Math.floor((Date.now() - tStart) / 1000);
+  timer.textContent = `${label}: ${pad(s / 60 | 0)}:${pad(s % 60)}`;
+}
+
+/* ═══════════════════════════════════════
+   Brightness check
+   ═══════════════════════════════════════ */
+function avgBrightness(data) {
+  let sum = 0, n = 0;
+  for (let i = 0, len = data.length; i < len; i += 64) { // every 16th pixel
+    sum += data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114;
+    n++;
+  }
+  return sum / n;
+}
+
+/* ═══════════════════════════════════════
+   RVFC feature check
+   ═══════════════════════════════════════ */
+function hasRVFC() { return 'requestVideoFrameCallback' in HTMLVideoElement.prototype; }
+
+/* ═══════════════════════════════════════
+   Pass 1 – fast RVFC scan
+   ═══════════════════════════════════════ */
+function scanPass1(video, canvas, context, threshold, rate, onProgress) {
+  return new Promise((resolve) => {
+    const ranges = [];
+    let blackStart = null, lastT = 0, done = false;
+
+    video.playbackRate = rate;
+    video.currentTime = 0;
+
+    function finish() {
+      if (done) return;
+      done = true;
+      video.pause();
+      if (blackStart !== null) ranges.push({ start: blackStart, end: lastT || video.duration });
+      resolve(ranges);
+    }
+
+    function onFrame(now, meta) {
+      if (done) return;
+      const t = meta.mediaTime;
+      lastT = t;
+
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const px = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const isBlack = avgBrightness(px) <= threshold;
+
+      if (isBlack && blackStart === null) blackStart = t;
+      else if (!isBlack && blackStart !== null) {
+        ranges.push({ start: blackStart, end: t });
+        blackStart = null;
+      }
+
+      onProgress(Math.min(t / video.duration, 1));
+      video.requestVideoFrameCallback(onFrame);
+    }
+
+    video.addEventListener('ended', finish, { once: true });
+    video.requestVideoFrameCallback(onFrame);
+
+    const onSeeked = () => {
+      video.removeEventListener('seeked', onSeeked);
+      video.play().catch(() => {});
+    };
+    video.addEventListener('seeked', onSeeked);
+    video.currentTime = 0;
+  });
+}
+
+/* ═══════════════════════════════════════
+   Pass 2 – verify candidates at 1×
+   ═══════════════════════════════════════ */
+function mergeWindows(ranges, margin) {
+  if (!ranges.length) return [];
+  const s = [...ranges].sort((a, b) => a.start - b.start);
+  const m = [{ start: s[0].start - margin, end: s[0].end + margin }];
+  for (let i = 1; i < s.length; i++) {
+    const lo = s[i].start - margin, hi = s[i].end + margin;
+    const last = m[m.length - 1];
+    if (lo <= last.end) last.end = Math.max(last.end, hi);
+    else m.push({ start: lo, end: hi });
+  }
+  return m.map(w => ({ start: Math.max(0, w.start), end: w.end }));
+}
+
+function verifyWindow(video, canvas, context, wStart, wEnd, threshold) {
+  return new Promise((resolve) => {
+    const ranges = [];
+    let blackStart = null, done = false;
+
+    function finish(finalT) {
+      if (done) return;
+      done = true;
+      video.pause();
+      if (blackStart !== null) ranges.push({ start: blackStart, end: finalT });
+      resolve(ranges);
+    }
+
+    video.currentTime = wStart;
+
+    const onSeeked = () => {
+      video.removeEventListener('seeked', onSeeked);
+      video.playbackRate = 1;
+
+      function onFrame(now, meta) {
+        if (done) return;
+        const t = meta.mediaTime;
+        if (t > wEnd + 0.05) { finish(t); return; }
+
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const px = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        const isBlack = avgBrightness(px) <= threshold;
+
+        if (isBlack && blackStart === null) blackStart = t;
+        else if (!isBlack && blackStart !== null) {
+          ranges.push({ start: blackStart, end: t });
+          blackStart = null;
+        }
+
+        video.requestVideoFrameCallback(onFrame);
+      }
+
+      video.addEventListener('ended', () => finish(video.duration), { once: true });
+      video.requestVideoFrameCallback(onFrame);
+      video.play().catch(() => {});
+    };
+
+    video.addEventListener('seeked', onSeeked);
+  });
+}
+
+async function scanPass2(video, canvas, context, candidates, threshold, onProgress) {
+  const windows = mergeWindows(candidates, 0.5);
+  const verified = [];
+  for (let i = 0; i < windows.length; i++) {
+    onProgress(i / windows.length);
+    const w = windows[i];
+    const found = await verifyWindow(video, canvas, context, w.start, w.end, threshold);
+    verified.push(...found);
+  }
+  onProgress(1);
+  return verified;
+}
+
+/* ═══════════════════════════════════════
+   Fallback – seek-based scan (no RVFC)
+   ═══════════════════════════════════════ */
+function scanFallback(video, canvas, context, threshold, step, onProgress) {
+  return new Promise((resolve) => {
+    const ranges = [];
+    let blackStart = null, t = 0;
+    const dur = video.duration;
+
+    function next() {
+      if (t > dur) {
+        if (blackStart !== null) ranges.push({ start: blackStart, end: dur });
+        resolve(ranges);
+        return;
+      }
+      video.currentTime = t;
+    }
+
+    video.onseeked = () => {
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const px = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const isBlack = avgBrightness(px) <= threshold;
+
+      if (isBlack && blackStart === null) blackStart = t;
+      else if (!isBlack && blackStart !== null) {
+        ranges.push({ start: blackStart, end: t });
+        blackStart = null;
+      }
+
+      t += step;
+      onProgress(Math.min(t / dur, 1));
+      next();
+    };
+
+    next();
+  });
+}
+
+/* ═══════════════════════════════════════
+   Main analysis
+   ═══════════════════════════════════════ */
+goBtn.addEventListener('click', runAnalysis);
+
+async function runAnalysis() {
+  if (busy || !file) return;
+  busy = true;
+  frames = [];
+  goBtn.disabled = true;
+  res.style.display = 'none';
+  btns.style.display = 'none';
+  bwrap.style.display = 'block';
+  bar.style.width = '0%';
+  $('tabwarn').style.display = 'block';
+  startTimer();
+
+  const o = opts();
+  const url = URL.createObjectURL(file);
+
+  try {
+    // Load video
+    ptxt.textContent = 'Loading video...';
+    ptxt.style.color = '#ffaa00';
+    vid.src = url;
+    await new Promise((res, rej) => {
+      vid.onloadedmetadata = res;
+      vid.onerror = () => rej(new Error('Cannot load video. Format may be unsupported.'));
+    });
+
+    // Setup canvas – aggressive downsample
+    const w = Math.min(vid.videoWidth, 160);
+    const h = Math.round(w * vid.videoHeight / vid.videoWidth) || 90;
+    cv.width = w;
+    cv.height = h;
+
+    let candidates;
+    if (hasRVFC()) {
+      ptxt.textContent = 'Scanning...';
+      candidates = await scanPass1(vid, cv, ctx, o.thresh, o.speed, p => {
+        bar.style.width = Math.round(p * 100) + '%';
+      });
+    } else {
+      // Fallback for older browsers
+      ptxt.textContent = 'Scanning (compatibility mode)...';
+      candidates = await scanFallback(vid, cv, ctx, o.thresh, 0.04, p => {
+        bar.style.width = Math.round(p * 100) + '%';
+      });
+    }
+
+    // Filter by min duration
+    frames = candidates
+      .filter(r => (r.end - r.start) >= o.minDur)
+      .map(r => ({
+        start: r.start,
+        end: r.end,
+        start_tc: secsToTC(r.start, o.fps),
+        end_tc: secsToTC(r.end, o.fps)
+      }));
+
+    showResults();
+
+  } catch (e) {
+    ptxt.textContent = 'Error: ' + e.message;
+    ptxt.style.color = '#f55';
+  }
+
+  // Cleanup
+  vid.pause();
+  vid.removeAttribute('src');
+  vid.load();
+  URL.revokeObjectURL(url);
+  stopTimer();
+  bwrap.style.display = 'none';
+  $('tabwarn').style.display = 'none';
+  busy = false;
+  goBtn.disabled = false;
+}
+
+/* ═══════════════════════════════════════
+   Timecodes
+   ═══════════════════════════════════════ */
+function secsToTC(s, fps) {
+  const h = pad(s / 3600 | 0);
+  const m = pad((s % 3600) / 60 | 0);
+  const sc = pad(s % 60 | 0);
+  const fr = pad(Math.round((s % 1) * fps));
+  return `${h}:${m}:${sc}:${fr}`;
+}
+function secsToSRT(s) {
+  return `${pad(s / 3600 | 0)}:${pad((s % 3600) / 60 | 0)}:${pad(s % 60 | 0)},${String(Math.round((s % 1) * 1000)).padStart(3, '0')}`;
+}
+
+/* ═══════════════════════════════════════
+   Results
+   ═══════════════════════════════════════ */
+function showResults() {
+  ptxt.textContent = 'Analysis complete!';
+  ptxt.style.color = '#0f0';
+  res.style.display = 'block';
+  if (frames.length) {
+    rbox.textContent = frames.map((f, i) => `${i + 1}. ${f.start_tc}  \u2013  ${f.end_tc}`).join('\n');
+    btns.style.display = 'flex';
+  } else {
+    rbox.textContent = 'No black frames detected! \u2713';
+    rbox.style.color = '#0f0';
+    btns.style.display = 'flex';
+  }
+}
+
+/* ═══════════════════════════════════════
+   Exports (CSV, SRT, XML, JSON)
+   ═══════════════════════════════════════ */
+function dl(name, content, mime = 'text/plain') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// CSV – Premiere Pro captions format
+$('ecsv').addEventListener('click', () => {
+  let csv = '"Speaker Name","Start Time","End Time","Text"\n';
+  frames.forEach(f => {
+    csv += `"Unknown","${f.start_tc}","${f.end_tc}","\u26AB BLACK FRAME \u26AB"\n`;
+  });
+  dl('black_frames.csv', csv, 'text/csv');
+});
+
+// SRT – subtitle format
+$('esrt').addEventListener('click', () => {
+  let srt = '';
+  frames.forEach((f, i) => {
+    srt += `${i + 1}\n${secsToSRT(f.start)} --> ${secsToSRT(f.end)}\n\u26AB BLACK FRAME \u26AB\n\n`;
+  });
+  dl('black_frames.srt', srt);
+});
+
+// XML – Premiere Pro markers
+$('exml').addEventListener('click', () => {
+  const fps = parseFloat($('fps').value);
+  const name = file ? file.name : 'video';
+  let markers = '';
+  frames.forEach((f, i) => {
+    const fr = Math.round(f.start * fps);
+    markers += `      <marker id="marker-${i + 1}">\n        <name>Black Frame</name>\n        <comment>Range: ${f.start_tc} - ${f.end_tc}</comment>\n        <in>${fr}</in>\n        <out>-1</out>\n      </marker>\n`;
+  });
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n<xmeml version="5">\n  <sequence id="BlackOut_Markers">\n    <name>Black Frame Markers - ${name}</name>\n    <duration>1000000</duration>\n    <rate>\n      <timebase>${Math.round(fps)}</timebase>\n      <ntsc>${[23.976, 29.97, 59.94].includes(fps) ? 'TRUE' : 'FALSE'}</ntsc>\n    </rate>\n    <timecode>\n      <rate>\n        <timebase>${Math.round(fps)}</timebase>\n        <ntsc>${[23.976, 29.97, 59.94].includes(fps) ? 'TRUE' : 'FALSE'}</ntsc>\n      </rate>\n      <string>00:00:00:00</string>\n      <frame>0</frame>\n      <displayformat>NDF</displayformat>\n    </timecode>\n    <marker>\n${markers}    </marker>\n  </sequence>\n</xmeml>`;
+  dl('black_frames_markers.xml', xml, 'application/xml');
+});
+
+// JSON – Premiere Pro transcript format
+$('ejson').addEventListener('click', () => {
+  const sid = crypto.randomUUID();
+  const segments = frames.map(f => {
+    const dur = f.end - f.start;
+    return {
+      duration: dur, language: 'en-us', speaker: sid, start: f.start,
+      words: [{ confidence: 1, duration: dur, eos: true, start: f.start, tags: [], text: '\u26AB BLACK FRAME \u26AB', type: 'word' }]
+    };
+  });
+  dl('black_frames_transcript.json',
+    JSON.stringify({ language: 'en-us', segments, speakers: [{ id: sid, name: 'BLACK FRAMES' }] }),
+    'application/json');
+});
+
+/* ═══════════════════════════════════════
+   Reset
+   ═══════════════════════════════════════ */
+$('erst').addEventListener('click', () => {
+  file = null; frames = [];
+  fi.value = '';
+  finfo.textContent = '';
+  goBtn.disabled = true;
+  timer.textContent = '';
+  ptxt.textContent = '';
+  bwrap.style.display = 'none';
+  res.style.display = 'none';
+  rbox.textContent = '';
+  rbox.style.color = '#ccc';
+  btns.style.display = 'none';
+});
+</script>
+</body>
+</html>
